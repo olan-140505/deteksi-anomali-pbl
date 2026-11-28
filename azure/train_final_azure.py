@@ -35,9 +35,11 @@ y = daily['failure'].values
 groups = daily['machineID'].values
 print('baris', len(daily), '| failure', int(y.sum()), f'({y.mean():.2%})')
 
+PARAMS = {'n_estimators': 200, 'max_depth': 5, 'min_child_weight': 10, 'reg_lambda': 10}  # hasil tuning_xgb_azure.py
+
 def make_xgb(ytr):
     pos_w = (ytr == 0).sum() / max((ytr == 1).sum(), 1)
-    return XGBClassifier(n_estimators=400, max_depth=5, learning_rate=0.05, subsample=0.8,
+    return XGBClassifier(**PARAMS, learning_rate=0.05, subsample=0.8,
                          colsample_bytree=0.8, scale_pos_weight=pos_w,
                          eval_metric='logloss', random_state=42)
 
@@ -56,7 +58,7 @@ scaler = StandardScaler().fit(X)
 model = make_xgb(y).fit(scaler.transform(X), y)
 joblib.dump(model, 'models/xgb_azure.joblib')
 joblib.dump(scaler, 'models/scaler_azure.joblib')
-cfg = {'model': 'XGBoost', 'fitur': FEAT, 'threshold': thr, 'anggaran_alarm': BUDGET,
+cfg = {'model': 'XGBoost', 'parameter': PARAMS, 'fitur': FEAT, 'threshold': thr, 'anggaran_alarm': BUDGET,
        'jumlah_baris_latih': int(len(daily)), 'jumlah_failure': int(y.sum())}
 json.dump(cfg, open('models/config_azure.json', 'w'), indent=2)
 pd.DataFrame({'machineID': groups, 'date': daily['date'], 'failure': y, 'skor_oof': oof}) \

@@ -29,6 +29,7 @@ from fitur_azure import harian, FEAT, BASE, SENS
 
 SEED = 42
 BUDGET = 0.01
+XGB_PARAMS = {'n_estimators': 200, 'max_depth': 5, 'min_child_weight': 10, 'reg_lambda': 10}  # hasil tuning
 np.random.seed(SEED)
 tf.random.set_seed(SEED)
 os.makedirs('figures_azure', exist_ok=True)
@@ -77,6 +78,9 @@ plt.tight_layout(); plt.savefig('figures_azure/02_boxplot_normal_vs_gagal.png', 
 corr = daily[BASE].corr()
 fig, ax = plt.subplots(figsize=(8, 7))
 im = ax.imshow(corr, cmap='RdBu_r', vmin=-1, vmax=1)
+for i in range(len(BASE)):
+    for j in range(len(BASE)):
+        ax.text(j, i, f'{corr.iloc[i, j]:.2f}', ha='center', va='center', fontsize=7)
 ax.set_xticks(range(len(BASE))); ax.set_xticklabels(BASE, rotation=90)
 ax.set_yticks(range(len(BASE))); ax.set_yticklabels(BASE)
 fig.colorbar(im); ax.set_title('Korelasi fitur harian dasar')
@@ -140,7 +144,7 @@ for k, (tr, te) in enumerate(skf.split(X, y, groups), 1):
     rf = RandomForestClassifier(n_estimators=300, class_weight='balanced_subsample',
                                 random_state=SEED, n_jobs=-1).fit(Xtr, ytr)
     pos_w = (ytr == 0).sum() / max((ytr == 1).sum(), 1)
-    xgb = XGBClassifier(n_estimators=400, max_depth=5, learning_rate=0.05, subsample=0.8,
+    xgb = XGBClassifier(**XGB_PARAMS, learning_rate=0.05, subsample=0.8,
                         colsample_bytree=0.8, scale_pos_weight=pos_w,
                         eval_metric='logloss', random_state=SEED).fit(Xtr, ytr)
 
@@ -219,7 +223,7 @@ print(ea_umur.to_string())
 
 # ---------- 5. Feature importance (model final pada 100% data) ----------
 sc_all = StandardScaler().fit(X)
-xgb_all = XGBClassifier(n_estimators=400, max_depth=5, learning_rate=0.05, subsample=0.8,
+xgb_all = XGBClassifier(**XGB_PARAMS, learning_rate=0.05, subsample=0.8,
                         colsample_bytree=0.8, scale_pos_weight=(y == 0).sum() / (y == 1).sum(),
                         eval_metric='logloss', random_state=SEED).fit(sc_all.transform(X), y)
 gain = xgb_all.get_booster().get_score(importance_type='gain')
@@ -235,7 +239,8 @@ print(imp.head(10).round(3).to_string())
 
 # ---------- Grafik perbandingan ----------
 fig, ax = plt.subplots(figsize=(9, 4.5))
-ax.bar(perbandingan['Model'], perbandingan['PR-AUC'], color='#1f77b4')
+bars = ax.bar(perbandingan['Model'], perbandingan['PR-AUC'], color='#1f77b4')
+ax.bar_label(bars, fmt='%.3f', padding=2)
 ax.axhline(y.mean(), color='red', ls='--', label=f'Acak = {y.mean():.4f}')
 ax.set_ylabel('PR-AUC (OOF)'); ax.set_title('Perbandingan PR-AUC lima model'); ax.legend()
 plt.xticks(rotation=20); plt.tight_layout(); plt.savefig('figures_azure/06_perbandingan_pr_auc.png', dpi=150); plt.close()

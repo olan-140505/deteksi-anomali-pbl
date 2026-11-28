@@ -1,5 +1,11 @@
 {
   "model": "XGBoost",
+  "parameter": {
+    "n_estimators": 200,
+    "max_depth": 5,
+    "min_child_weight": 10,
+    "reg_lambda": 10
+  },
   "fitur": [
     "volt_mean",
     "volt_std",
@@ -26,7 +32,7 @@
     "vibration_mean_rstd7",
     "vibration_std_rstd7"
   ],
-  "threshold": 0.8788845127820974,
+  "threshold": 0.9444468277692796,
   "anggaran_alarm": 0.01,
   "jumlah_baris_latih": 36000,
   "jumlah_failure": 690
