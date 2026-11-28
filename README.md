@@ -1,37 +1,52 @@
-# Deteksi Anomali Kegagalan Perangkat
+# Deteksi Anomali Kegagalan Perangkat Berbasis Data Sensor Harian
 
-Proyek PBL Pembelajaran Mesin, Kelompok 14, Kelas A.
+Proyek PBL Pembelajaran Mesin, Kelompok 14, Kelas A, TEK1302, Sekolah Vokasi IPB University.
 
-Repositori ini membandingkan lima model untuk mendeteksi kegagalan perangkat dari data telemetri harian: Autoencoder, Isolation Forest, Hybrid AE+IF (α = 0,5), Random Forest, dan XGBoost. Model yang dipakai di aplikasi adalah **Hybrid AE+IF**.
+Proyek ini mendeteksi hari ketika sebuah mesin mengalami kegagalan, berdasarkan rekap harian data telemetri sensor. Model utama untuk aplikasi adalah **XGBoost**. Hybrid AE+IF dipakai sebagai pembanding yang tidak memerlukan label.
 
-**Aplikasi (live):** https://deteksi-anomali-pbl-bkcrhl46gqxec9q92s4ghm.streamlit.app
+**Aplikasi (Streamlit, dataset Azure):** https://deteksi-anomali-pbl-htpbpeswdgj52rasoqvytq.streamlit.app
 
 ## Dataset
 
-- Sumber: Kaggle, [hiimanshuagarwal/predictive-maintenance-dataset](https://www.kaggle.com/datasets/hiimanshuagarwal/predictive-maintenance-dataset), lisensi MIT.
-- 124.494 baris (124.493 setelah membuang 1 duplikat), 1.169 perangkat, rentang tanggal 1 Januari sampai 2 November 2015.
-- 106 failure (0,085%). Setiap perangkat yang gagal hanya gagal satu kali.
-- Kolom: `device`, `date`, `failure`, dan `metric1` sampai `metric9`.
-- **Keterbatasan:** sumber asli dan makna `metric1–9` tidak tercantum di halaman dataset, sehingga makna setiap sensor tidak diketahui. `metric7` dan `metric8` identik, jadi `metric8` dibuang.
-- Dataset tidak disertakan di repositori. Jika `predictive_maintenance.csv` tidak ada, `train_v2_fixed.py` mengunduhnya dari Kaggle lewat `kagglehub` (perlu kredensial Kaggle).
+Sumber: Microsoft Azure Predictive Maintenance, [arnabbiswas1/microsoft-azure-predictive-maintenance](https://www.kaggle.com/datasets/arnabbiswas1/microsoft-azure-predictive-maintenance).
 
-## Struktur
-
-| File | Isi |
+| Berkas | Isi |
 |---|---|
-| `eda.py` | Ringkasan data dan grafik EDA (disimpan di `figures/`) |
-| `pm_features.py` | Fitur per perangkat: log1p, rata-rata 7 hari, dan std 7 hari (kausal) |
-| `train_v2_fixed.py` | Training, validasi silang 5-fold dikelompokkan per perangkat, evaluasi, dan model final |
-| `app.py` | Aplikasi Streamlit untuk memprediksi dari CSV riwayat harian |
-| `uji_false_alarm.py` | Hitung false alarm pada perangkat normal dengan aturan 7 hari |
-| `cek_uji_nyata.py` | Cek status GAGAL/Normal untuk satu CSV, untuk dibandingkan dengan aplikasi |
-| `tests/test_pm_features.py` | Uji untuk fitur (tanpa kebocoran masa depan, per perangkat, dan jendela 7 hari) |
-| `figures/` | Grafik EDA |
-| `models/` | Model final, `config.json`, dan hasil evaluasi |
-| `pengujian/` | Hasil uji false alarm dan sampel uji untuk aplikasi |
+| `PdM_telemetry.csv` | Telemetri per jam: `datetime`, `machineID`, `volt`, `rotate`, `pressure`, `vibration` |
+| `PdM_failures.csv` | Kegagalan per komponen: `datetime`, `machineID`, `failure` (comp1 sampai comp4) |
+| `PdM_machines.csv` | Metadata mesin: `machineID`, `model`, `age` |
+
+- 876.100 baris telemetri per jam, 100 mesin, periode 1 Januari 2015 sampai 1 Januari 2016.
+- 761 kejadian kegagalan dan tidak ada nilai yang hilang.
+- Makna setiap sensor tercantum di dokumentasi dataset: `volt` (tegangan), `rotate` (putaran), `pressure` (tekanan), dan `vibration` (getaran).
+
+Dataset tidak disertakan di repositori. Unduh dari Kaggle lalu letakkan ketiga berkas di folder `azure/`, atau biarkan `train_final_azure.py` mengunduhnya lewat `kagglehub` (perlu kredensial Kaggle).
+
+## Definisi Target dan Fitur
+
+- **Satuan data:** satu baris per mesin per hari (mesin-hari).
+- **Label:** `failure = 1` jika mesin mengalami kegagalan pada hari itu (same-day). Model mendeteksi kegagalan yang sedang terjadi, bukan meramalkan kegagalan besok.
+- **Fitur harian (8 dasar):** rata-rata dan standar deviasi tiap sensor dalam satu hari.
+- **Fitur rolling (16):** rata-rata dan standar deviasi 7 hari terakhir, dihitung kausal (hanya memakai data hari itu dan sebelumnya).
+- Total **24 fitur**. Enam hari pertama tiap mesin dibuang karena jendela 7 hari belum lengkap.
+- Dataset latih: **36.000 baris mesin-hari**, dengan **690 positif (1,92%)** dari 100 mesin.
+
+## Struktur Repositori
+
+| Berkas | Isi |
+|---|---|
+| `azure/fitur_azure.py` | Fungsi `harian()` untuk membangun 24 fitur harian. Dipakai bersama oleh training dan aplikasi |
+| `azure/train_final_azure.py` | Training final: validasi silang, threshold, dan penyimpanan model |
+| `azure/app_azure.py` | Aplikasi Streamlit untuk mendeteksi GAGAL atau NORMAL dari CSV telemetri per jam |
+| `azure/train_azure.py` | Skrip evaluasi awal (validasi silang per mesin) |
+| `azure/train_azure_v2.py` | Evaluasi lengkap: uji kebocoran dengan lag t-1 dan validation split untuk Autoencoder |
+| `azure/models/` | `xgb_azure.joblib`, `scaler_azure.joblib`, `config_azure.json`, dan `oof_azure.csv` |
+| `azure/pengujian/` | `uji_sampel_azure.csv` (sampel 4 mesin untuk mencoba aplikasi) |
 | `requirements.txt` | Paket dengan versi yang sudah diuji |
 
-## Cara menjalankan
+Folder di root (`eda.py`, `pm_features.py`, `train_v2_fixed.py`, `app.py`, dan seterusnya) adalah pipeline versi awal dengan dataset Kaggle `metric1–9`. Pipeline itu dipertahankan sebagai pembanding.
+
+## Cara Menjalankan
 
 ### 1. Instalasi
 
@@ -39,97 +54,52 @@ Repositori ini membandingkan lima model untuk mendeteksi kegagalan perangkat dar
 pip install -r requirements.txt
 ```
 
-### 2. Tes dan EDA (opsional)
+Gunakan Python 3.13. TensorFlow `2.21.0` belum tersedia untuk Python 3.14.
+
+### 2. Training (opsional, model sudah tersedia di `azure/models/`)
 
 ```bash
-python -m unittest discover -s tests -v
-python eda.py --data predictive_maintenance.csv
+python azure/train_final_azure.py
 ```
 
-### 3. Training (opsional, model sudah tersedia di `models/`)
+### 3. Menjalankan aplikasi
 
 ```bash
-python train_v2_fixed.py --data predictive_maintenance.csv
+streamlit run azure/app_azure.py
 ```
 
-Training memakan waktu sekitar 30 sampai 70 menit di CPU. Hasilnya tersimpan di `models/`.
+Unggah CSV dengan kolom `datetime`, `machineID`, `volt`, `rotate`, `pressure`, dan `vibration`. Setiap mesin harus memiliki minimal 7 hari telemetri. Hari ke-1 sampai ke-6 tidak dinilai. Aplikasi menampilkan skor per mesin per hari, status GAGAL atau NORMAL, dan dapat mengunduh hasilnya sebagai CSV.
 
-### 4. Menjalankan aplikasi
-
-```bash
-streamlit run app.py
-```
-
-Unggah CSV dengan kolom `device`, `date`, dan `metric1` sampai `metric9`. Setiap perangkat harus punya riwayat minimal 7 hari. Enam baris pertama tiap perangkat tidak dinilai karena fitur 7 hari belum lengkap.
-
-### 5. Uji false alarm
-
-```bash
-python uji_false_alarm.py --data predictive_maintenance.csv --hari 30 --banyak 1200
-```
+Untuk mencoba, unggah `azure/pengujian/uji_sampel_azure.csv`. Hasil yang diharapkan: mesin 15, 64, dan 90 berstatus GAGAL pada 31 Desember 2015, sedangkan mesin 6 NORMAL di semua hari.
 
 ## Metode
 
-- **Fitur:** log1p dari metrik (nilai negatif dipotong ke 0), rata-rata dan std 7 hari per perangkat. Fitur hanya memakai data hari itu dan sebelumnya.
-- **Autoencoder dan Isolation Forest** dilatih hanya pada data normal. Skor keduanya dinormalkan dengan min-max dari data latih.
-- **Hybrid AE+IF** adalah kombinasi linear `α · AE + (1 − α) · IF` dengan α = 0,5 yang dikunci. Sensitivitas α dari 0,0 sampai 1,0 dilaporkan terpisah.
-- **Random Forest dan XGBoost** dilatih pada semua data dengan penanganan ketidakseimbangan (`class_weight` dan `scale_pos_weight`).
-- **Validasi:** `StratifiedGroupKFold` 5-fold dikelompokkan per perangkat, sehingga satu perangkat tidak muncul di data latih dan uji sekaligus. Di dalam setiap fold, data latih dibagi lagi (dikelompokkan per perangkat) untuk threshold. Scaler hanya di-fit pada data latih setiap fold.
-- **Threshold:** anggaran alarm 1%, yaitu kuantil 99% dari skor validasi. Untuk model final, threshold diambil dari kuantil 99% skor out-of-fold.
-- **Model final** dilatih pada **100% data**. Threshold-nya berasal dari skor out-of-fold, bukan dari data validasi terpisah, karena model final tidak punya data validasi sendiri.
-- **Metrik utama:** PR-AUC dan Recall@1%. Accuracy tidak dipakai sebagai dasar perbandingan karena data sangat tidak seimbang.
+- **Model utama:** XGBoost (400 estimator, `max_depth` 5, `learning_rate` 0,05, `subsample` 0,8, `colsample_bytree` 0,8, `scale_pos_weight` = jumlah negatif / jumlah positif).
+- **Pembanding:** Autoencoder (Dense 16-8-4-8-16, MSE, Adam 1e-3, maksimal 30 epoch, EarlyStopping patience 5), Isolation Forest (300 estimator), Hybrid AE+IF (0,5 · AE + 0,5 · IF, dinormalisasi), dan Random Forest (300 estimator, `class_weight` balanced_subsample). Autoencoder, Isolation Forest, dan Hybrid hanya dilatih pada data normal.
+- **Validasi:** `StratifiedGroupKFold` 5-fold dengan `groups` = `machineID`, sehingga satu mesin tidak pernah muncul di data latih dan data uji sekaligus. Scaler hanya di-fit pada data latih setiap fold.
+- **Threshold:** anggaran alarm 1%, yaitu kuantil 99% dari skor out-of-fold. Nilainya **0,8789** untuk model final.
+- **Model final** dilatih pada 100% data. Threshold diambil dari skor out-of-fold karena model final tidak memiliki data validasi terpisah.
+- **Metrik utama:** PR-AUC. Recall@1% dan precision juga dilaporkan. Accuracy tidak dipakai karena data sangat tidak seimbang.
+- **Uji kebocoran:** versi dengan fitur dari hari sebelumnya (lag t-1) dan label hari ini, yaitu prediksi satu hari ke depan. Sinyal model tetap ada pada versi ini, sehingga hasilnya bukan hasil kebocoran data dari hari yang sama.
 
 ## Hasil
 
-### Validasi silang 5-fold (rata-rata ± std antar fold)
+| Model | PR-AUC (OOF) | Keterangan |
+|---|---|---|
+| XGBoost (model final) | 0,384 | Model untuk aplikasi |
 
-| Model | PR-AUC | ROC-AUC | Recall@1% |
-|---|---|---|---|
-| Autoencoder | 0,041 ± 0,014 | 0,867 ± 0,034 | 0,434 ± 0,039 |
-| Isolation Forest | 0,037 ± 0,019 | 0,857 ± 0,021 | 0,338 ± 0,121 |
-| Hybrid AE+IF (α = 0,5) | 0,060 ± 0,013 | 0,866 ± 0,018 | 0,447 ± 0,057 |
-| Random Forest | 0,073 ± 0,064 | 0,865 ± 0,017 | 0,384 ± 0,138 |
-| XGBoost | 0,057 ± 0,030 | 0,808 ± 0,035 | 0,290 ± 0,149 |
+Threshold 0,8789 menghasilkan anggaran alarm 1%. Tabel perbandingan lengkap seluruh model pada dataset Azure dilaporkan di naskah jurnal.
 
-### Skor gabungan out-of-fold (OOF) dengan CI 95% bootstrap
-
-| Model | PR-AUC (OOF) | CI 95% | Recall@1% (OOF) |
-|---|---|---|---|
-| Autoencoder | 0,036 | 0,022 – 0,056 | 0,387 |
-| Isolation Forest | 0,027 | 0,016 – 0,043 | 0,321 |
-| Hybrid AE+IF | 0,053 | 0,032 – 0,088 | 0,415 |
-| Random Forest | 0,038 | 0,021 – 0,081 | 0,368 |
-| XGBoost | 0,042 | 0,016 – 0,087 | 0,274 |
-
-Baseline PR-AUC acak = 0,00085 (sama dengan proporsi failure).
-
-### False alarm pada perangkat normal (perkiraan out-of-fold)
-
-Dihitung dari jumlah FP dan TN validasi silang, lalu dikonversi ke alarm per 30 hari per perangkat:
-
-| Model | Alarm per 30 hari per perangkat |
-|---|---|
-| Autoencoder | 0,31 |
-| Hybrid AE+IF | 0,30 |
-| Isolation Forest | 0,30 |
-| Random Forest | 0,33 |
-| XGBoost | 0,34 |
-
-Perkiraan ini memakai asumsi satu baris sama dengan satu hari dan belum memisahkan 6 baris pertama. Angka dalam sampel dari `uji_false_alarm.py` tidak dipakai sebagai hasil utama, karena model final sudah melihat perangkat-perangkat itu saat training.
-
-## Pemilihan model untuk aplikasi
-
-**Hybrid AE+IF** dipilih untuk aplikasi karena:
-- Skor out-of-fold PR-AUC tertinggi (0,053) dan Recall@1% tertinggi (0,415), walaupun selisihnya dengan model lain masih berada dalam rentang CI.
-- Hanya memakai data normal, sehingga tidak bergantung pada label kegagalan yang sangat jarang (106 kejadian).
-- Alarm per 30 hari sekitar 0,30 per perangkat, sesuai target anggaran 1%.
-
-Random Forest memiliki rata-rata PR-AUC per fold tertinggi (0,073), tetapi variasinya sangat besar (± 0,064), dan skor out-of-fold-nya lebih rendah dari Hybrid. XGBoost memiliki Recall@1% terendah.
+Pada sampel uji (4 mesin, 32 hari dinilai), aplikasi memberi status GAGAL untuk tiga mesin pada 31 Desember 2015 dengan skor 0,95 sampai 0,98, dan semua hari mesin 6 berstatus NORMAL.
 
 ## Keterbatasan
 
-- Failure hanya 106 kejadian, sehingga satu kejadian sudah mengubah Recall@1% sekitar 1%.
-- Perbedaan antar model tidak signifikan secara statistik. CI bootstrap antar model saling tumpang tindih.
-- Data bersumber dari Kaggle dan makna `metric1–9` tidak diketahui, sehingga hasil ini adalah benchmark pada data tersebut.
-- Threshold model final diambil dari skor out-of-fold, sedangkan skala skor antar fold sedikit berbeda. Pendekatan ini perlu dijelaskan di laporan.
-- TensorFlow di CPU tidak sepenuhnya deterministik, sehingga Autoencoder dan Hybrid bisa sedikit berbeda antar run. Random Forest dan XGBoost deterministik.
+- Label kegagalan hanya 690 hari positif dari 36.000 baris, sehingga estimasi PR-AUC memiliki ketidakpastian yang cukup besar.
+- Label bersifat same-day. Model mendeteksi kegagalan yang sudah berlangsung, bukan meramalkan kegagalan yang akan datang.
+- Data berasal dari simulasi Microsoft Azure dan belum diuji pada data perangkat nyata.
+- Threshold model final diambil dari skor out-of-fold, sedangkan skala skor antar fold sedikit berbeda.
+- TensorFlow di CPU tidak sepenuhnya deterministik, sehingga Autoencoder dan Hybrid dapat sedikit berbeda antar run. XGBoost deterministik dengan `random_state` tetap.
+
+## Referensi
+
+Lihat daftar pustaka di naskah jurnal dan tabel studi literatur.
